@@ -381,3 +381,7 @@ HTML_PAGE = """<!DOCTYPE html>
 @app.get("/", response_class=HTMLResponse)
 async def home():
     return HTML_PAGE
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
