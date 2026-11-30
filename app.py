@@ -137,6 +137,7 @@ HTML_PAGE = """<!DOCTYPE html>
     .modal-backdrop.open { display: flex; }
     .modal { background: #fff; border-radius: 10px; max-width: 480px; width: 100%; padding: 16px; }
   </style>
+<script defer src="https://cloud.umami.is/script.js" data-website-id="ecc54cd7-a45b-4426-abbf-46fa8a6fa165"></script>
 </head>
 <body>
   <div class="wrap">
