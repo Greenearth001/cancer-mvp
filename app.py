@@ -1,7 +1,11 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
-from fastapi import FastAPI
+import json, os, re, smtplib, time
+from collections import defaultdict, deque
+from email.message import EmailMessage
+from urllib.request import Request, urlopen
+from fastapi import FastAPI, Request as FastAPIRequest
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel
 
@@ -392,3 +396,69 @@ async def home():
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+from pydantic import BaseModel, EmailStr, Field
+ALLOWED_INTERESTS = {"Financial support", "Corporate sponsorship", "Medical or scientific collaboration", "Technical assistance", "Introduction to a potential supporter", "General enquiry"}
+_buckets = defaultdict(deque)
+class EnquiryIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    email: EmailStr
+    organisation: str = ""
+    location: str = ""
+    interest: str
+    message: str = Field(..., min_length=5, max_length=4000)
+    website: str = ""
+    started_at: float | None = None
+def _mail_enquiry(d: dict) -> tuple[bool, str]:
+    to_addr = os.getenv("CONTACT_TO_EMAIL", "jamiegough01@gmail.com").strip() or "jamiegough01@gmail.com"
+    body = f"Name: {d['name']}\nEmail: {d['email']}\nOrganisation: {d['organisation'] or 'Not provided'}\nLocation: {d['location'] or 'Not provided'}\nInterest: {d['interest']}\n\nMessage:\n{d['message']}"
+    subj = f"[Cancer Research Search] {d['interest']} - {d['name']}"
+    key = os.getenv("RESEND_API_KEY", "").strip()
+    frm = os.getenv("CONTACT_FROM_EMAIL", "").strip() or "onboarding@resend.dev"
+    host = os.getenv("SMTP_HOST", "").strip()
+    if not key and not host:
+        return False, "Email delivery is not configured yet on Render."
+    try:
+        if key:
+            req = Request("https://api.resend.com/emails", data=json.dumps({"from": frm, "to": [to_addr], "reply_to": d["email"], "subject": subj, "text": body}).encode(), headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"}, method="POST")
+            with urlopen(req, timeout=10) as r:
+                return (200 <= r.status < 300), ""
+        port = int(os.getenv("SMTP_PORT", "587").strip() or "587")
+        user, pwd = os.getenv("SMTP_USER", "").strip(), os.getenv("SMTP_PASS", "").strip()
+        msg = EmailMessage()
+        msg["Subject"], msg["From"], msg["To"], msg["Reply-To"] = subj, (frm or user), to_addr, d["email"]
+        msg.set_content(body)
+        with smtplib.SMTP(host, port, timeout=10) as srv:
+            srv.starttls()
+            if user and pwd: srv.login(user, pwd)
+            srv.send_message(msg)
+        return True, ""
+    except Exception:
+        return False, "Unable to send enquiry right now. Please try again later."
+@app.post("/api/support-enquiry")
+async def api_support_enquiry(req: FastAPIRequest):
+    now = time.time()
+    ip = (req.headers.get("x-forwarded-for") or (req.client.host if req.client else "unknown")).split(",")[0].strip()
+    b = _buckets[ip]
+    while b and now - b[0] > 900: b.popleft()
+    if len(b) >= 5:
+        return JSONResponse(status_code=429, content={"ok": False, "error": "Too many enquiries recently. Please try again later."})
+    try:
+        data = EnquiryIn(**(await req.json()))
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "Please check your name, valid email, interest, and message."})
+    if data.website.strip():
+        return JSONResponse(status_code=200, content={"ok": True, "message": "Thank you. Your enquiry has been sent."})
+    if data.started_at is not None and (now - float(data.started_at)) < 1.5:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "Please take a moment before submitting."})
+    if data.interest not in ALLOWED_INTERESTS:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "Please select a valid area of interest."})
+    b.append(now)
+    cleaned = {k: re.sub(r"[\r\n]+", " ", getattr(data, k) or "").strip() if k != "message" else (data.message or "").strip() for k in ("name","email","organisation","location","interest","message")}
+    ok, err = _mail_enquiry(cleaned)
+    if not ok:
+        return JSONResponse(status_code=503, content={"ok": False, "error": err})
+    return JSONResponse(status_code=200, content={"ok": True, "message": "Thank you. Your enquiry has been sent to Dr Jamie Gough and will only be used to respond to your message."})
+@app.get("/support", response_class=HTMLResponse)
+async def support_page():
+    return pathlib.Path("support.html").read_text()
