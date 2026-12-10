@@ -491,8 +491,14 @@ def _send_resend_enquiry(payload_dict: dict) -> tuple[bool, str]:
 
 @app.post("/api/support-enquiry")
 async def api_support_enquiry(req: FastAPIRequest):
-    data = req.model_dump() if hasattr(req, "model_dump") else (req.dict() if hasattr(req, "dict") else dict(req))
-    ok, msg = _send_resend_enquiry(data)
+    try:
+        payload = await req.json()
+    except Exception:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    ok, msg = _send_resend_enquiry(payload)
+    print("SUPPORT_ENQUIRY_RESULT:", ok, msg, flush=True)
     if not ok:
         raise HTTPException(status_code=503, detail=msg)
     return {"ok": True, "message": msg}
