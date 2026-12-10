@@ -397,18 +397,18 @@ async def home():
 def health():
     return {"status": "ok"}
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, Field
 ALLOWED_INTERESTS = {"Financial support", "Corporate sponsorship", "Medical or scientific collaboration", "Technical assistance", "Introduction to a potential supporter", "General enquiry"}
 _buckets = defaultdict(deque)
 class EnquiryIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=120)
-    email: EmailStr
+    email: str = Field(..., min_length=5, max_length=160)
     organisation: str = ""
     location: str = ""
     interest: str
     message: str = Field(..., min_length=5, max_length=4000)
     website: str = ""
-    started_at: float | None = None
+    started_at: Optional[float] = None
 def _mail_enquiry(d: dict) -> tuple[bool, str]:
     to_addr = os.getenv("CONTACT_TO_EMAIL", "jamiegough01@gmail.com").strip() or "jamiegough01@gmail.com"
     body = f"Name: {d['name']}\nEmail: {d['email']}\nOrganisation: {d['organisation'] or 'Not provided'}\nLocation: {d['location'] or 'Not provided'}\nInterest: {d['interest']}\n\nMessage:\n{d['message']}"
