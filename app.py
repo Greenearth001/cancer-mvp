@@ -461,4 +461,4 @@ async def api_support_enquiry(req: FastAPIRequest):
     return JSONResponse(status_code=200, content={"ok": True, "message": "Thank you. Your enquiry has been sent to Dr Jamie Gough and will only be used to respond to your message."})
 @app.get("/support", response_class=HTMLResponse)
 async def support_page():
-    return pathlib.Path("support.html").read_text()
+    return (pathlib.Path(__file__).resolve().parent / "support.html").read_text(encoding="utf-8")
