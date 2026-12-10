@@ -439,7 +439,7 @@ def _mail_enquiry(d: dict) -> tuple[bool, str]:
         return False, "Unable to send enquiry right now. Please try again later."
 
 def _send_resend_enquiry(payload_dict: dict) -> tuple[bool, str]:
-    import json, os, urllib.request, urllib.error
+    import os, requests
 
     api_key = (os.getenv("RESEND_API_KEY") or "").strip()
     to_email = (os.getenv("CONTACT_TO_EMAIL") or "").strip()
@@ -467,28 +467,24 @@ def _send_resend_enquiry(payload_dict: dict) -> tuple[bool, str]:
     if payload_dict.get("email"):
         body["reply_to"] = str(payload_dict["email"])
 
-    req = urllib.request.Request(
-        "https://api.resend.com/emails",
-        data=json.dumps(body).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        method="POST",
-    )
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            raw = resp.read().decode("utf-8", errors="replace")
-            print("RESEND_RESPONSE:", resp.status, raw[:300])
-            if 200 <= resp.status < 300:
-                return True, "Thank you — your enquiry has been sent."
-            return False, f"Email service returned status {resp.status}."
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", errors="replace")
-        return False, f"Email delivery failed ({e.code}): {detail[:200]}"
+        resp = requests.post(
+            "https://api.resend.com/emails",
+            json=body,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "Mozilla/5.0 (compatible; CancerMVP/1.0; +https://cancer-mvp.onrender.com)",
+            },
+            timeout=15,
+        )
+        print("RESEND_RESPONSE:", resp.status_code, resp.text[:300], flush=True)
+        if 200 <= resp.status_code < 300:
+            return True, "Thank you — your enquiry has been sent."
+        return False, f"Email delivery failed ({resp.status_code}): {resp.text[:200]}"
     except Exception as e:
         return False, f"Email delivery error: {e}"
-
 @app.post("/api/support-enquiry")
 async def api_support_enquiry(req: FastAPIRequest):
     try:
