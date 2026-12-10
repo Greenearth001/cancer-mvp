@@ -1,4 +1,5 @@
 from __future__ import annotations
+from fastapi import HTTPException
 import pathlib
 
 from typing import Any, Dict, List, Optional
