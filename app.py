@@ -13,7 +13,7 @@ from combine_and_score import (
     score_and_group,
 )
 
-app = FastAPI(title="Cancer Research Search MVP", version="0.5.0")
+app = FastAPI(title="Cancer Research Search", version="0.5.0")
 
 
 class SearchRequest(BaseModel):
@@ -86,7 +86,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cancer Research Search MVP</title>
+  <title>Cancer Research Search</title>
   <style>
     * { box-sizing: border-box; }
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 0; padding: 14px; background: #f6f8fa; color: #18202c; line-height: 1.45; }
@@ -142,13 +142,20 @@ HTML_PAGE = """<!DOCTYPE html>
 <body>
   <div class="wrap">
     <div class="topbar">
-      <h1>Cancer Research Search MVP</h1>
-      <button type="button" class="link-btn" onclick="openPrivacy()">Privacy Policy (Zero Storage)</button>
+      <h1>Cancer Research Search</h1>
+      <button type="button" class="link-btn" onclick="openPrivacy()">Privacy Policy</button>
     </div>
     <div class="support-strip">
       <span><strong>Need to talk to someone?</strong> Free, confidential Australian cancer support: <a href="https://www.cancer.org.au/support-and-services" target="_blank">Cancer Council 13 11 20</a></span>
       <a href="#" onclick="switchTab('learn');return false;">More support &amp; glossary →</a>
     </div>
+    <section style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:11px 13px;margin-bottom:10px">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+        <strong style="font-size:11px;color:#0f4c81;text-transform:uppercase">Working Prototype — Currently in Development</strong>
+        <a href="/support" style="background:#0f4c81;color:#fff;text-decoration:none;border-radius:8px;padding:7px 13px;font-size:12.5px;font-weight:700">Help Fund the Next Stage</a>
+      </div>
+      <p style="margin:5px 0 0;font-size:12.5px">We're developing a free platform to make cancer research, clinical trials and treatment guidelines more accessible to everyone. This is our Minimum Viable Product (MVP). You can explore and use the prototype today while we continue to develop, test and refine its capabilities. We're currently seeking <strong>$25,000 in private funding</strong> to support the next stage of development.</p>
+    </section>
     <div class="guardrail-banner">
       <strong>Retrieval-only summaries:</strong> Summaries come strictly from retrieved trials, guidelines, and papers—this tool does not answer medical questions from general AI knowledge or provide personal medical advice. Always discuss options with a qualified clinician.
     </div>
@@ -230,7 +237,7 @@ HTML_PAGE = """<!DOCTYPE html>
   </div>
   <div class="modal-backdrop" id="privacyModal">
     <div class="modal">
-      <h3>Privacy Policy</h3>
+      <h3>Privacy Policy</h3><p style="font-size:13px"><strong>Support enquiries (/support) are separate.</strong> Contact details submitted on <a href="/support">/support</a> are used only to respond to your enquiry and are kept completely separate from medical searches.</p>
       <p style="font-size:13px"><strong>No searches or personal details are stored.</strong> Search terms are used only in memory to query public registries and return results. Nothing is saved to disk or database.</p>
       <button type="button" class="primary" onclick="closeModal('privacyModal')">Close</button>
     </div>
