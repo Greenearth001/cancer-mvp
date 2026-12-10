@@ -142,7 +142,22 @@ HTML_PAGE = """<!DOCTYPE html>
     .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); align-items: center; justify-content: center; padding: 16px; z-index: 50; }
     .modal-backdrop.open { display: flex; }
     .modal { background: #fff; border-radius: 10px; max-width: 480px; width: 100%; padding: 16px; }
-  </style>
+  
+.btn-fund {
+  display: inline-block;
+  margin-top: 10px;
+  background-color: #b45309;
+  color: #ffffff;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 10px 18px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+}
+.btn-fund:hover {
+  background-color: #92400e;
+}
+</style>
 <script defer src="https://cloud.umami.is/script.js" data-website-id="ecc54cd7-a45b-4426-abbf-46fa8a6fa165"></script>
 </head>
 <body>
@@ -161,6 +176,7 @@ HTML_PAGE = """<!DOCTYPE html>
         <a href="/support" style="background:#0f4c81;color:#fff;text-decoration:none;border-radius:8px;padding:7px 13px;font-size:12.5px;font-weight:700">Help Fund the Next Stage</a>
       </div>
       <p style="margin:5px 0 0;font-size:12.5px">We're developing a free platform to make cancer research, clinical trials and treatment guidelines more accessible to everyone. This is our Minimum Viable Product (MVP). You can explore and use the prototype today while we continue to develop, test and refine its capabilities. We're currently seeking <strong>$25,000 in private funding</strong> to support the next stage of development.</p>
+      <a href="/support" class="btn-fund">Help fund the next stage</a>
     </section>
     <div class="guardrail-banner">
       <strong>Retrieval-only summaries:</strong> Summaries come strictly from retrieved trials, guidelines, and papers—this tool does not answer medical questions from general AI knowledge or provide personal medical advice. Always discuss options with a qualified clinician.
