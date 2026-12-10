@@ -478,6 +478,8 @@ def _send_resend_enquiry(payload_dict: dict) -> tuple[bool, str]:
     )
     try:
         with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            print("RESEND_RESPONSE:", resp.status, raw[:300])
             if 200 <= resp.status < 300:
                 return True, "Thank you — your enquiry has been sent."
             return False, f"Email service returned status {resp.status}."
