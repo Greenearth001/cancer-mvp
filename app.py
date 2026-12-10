@@ -436,30 +436,64 @@ def _mail_enquiry(d: dict) -> tuple[bool, str]:
         return True, ""
     except Exception:
         return False, "Unable to send enquiry right now. Please try again later."
+
+def _send_resend_enquiry(payload_dict: dict) -> tuple[bool, str]:
+    import json, os, urllib.request, urllib.error
+
+    api_key = (os.getenv("RESEND_API_KEY") or "").strip()
+    to_email = (os.getenv("CONTACT_TO_EMAIL") or "").strip()
+    from_email = (os.getenv("CONTACT_FROM_EMAIL") or "onboarding@resend.dev").strip()
+
+    if not api_key or not to_email:
+        return False, "Email delivery is not configured yet on Render."
+
+    lines = [
+        f"Name: {payload_dict.get('name', '')}",
+        f"Email: {payload_dict.get('email', '')}",
+        f"Organisation: {payload_dict.get('organisation', '')}",
+        f"Location: {payload_dict.get('location', '')}",
+        f"Area of interest: {payload_dict.get('interest', payload_dict.get('area_of_interest', ''))}",
+        "",
+        "Message:",
+        str(payload_dict.get('message', '')),
+    ]
+    body = {
+        "from": from_email,
+        "to": [to_email],
+        "subject": f"Support Enquiry: {payload_dict.get('name', 'Enquiry')}",
+        "text": "\n".join(lines),
+    }
+    if payload_dict.get("email"):
+        body["reply_to"] = str(payload_dict["email"])
+
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            if 200 <= resp.status < 300:
+                return True, "Thank you — your enquiry has been sent."
+            return False, f"Email service returned status {resp.status}."
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", errors="replace")
+        return False, f"Email delivery failed ({e.code}): {detail[:200]}"
+    except Exception as e:
+        return False, f"Email delivery error: {e}"
+
 @app.post("/api/support-enquiry")
 async def api_support_enquiry(req: FastAPIRequest):
-    now = time.time()
-    ip = (req.headers.get("x-forwarded-for") or (req.client.host if req.client else "unknown")).split(",")[0].strip()
-    b = _buckets[ip]
-    while b and now - b[0] > 900: b.popleft()
-    if len(b) >= 5:
-        return JSONResponse(status_code=429, content={"ok": False, "error": "Too many enquiries recently. Please try again later."})
-    try:
-        data = EnquiryIn(**(await req.json()))
-    except Exception:
-        return JSONResponse(status_code=400, content={"ok": False, "error": "Please check your name, valid email, interest, and message."})
-    if data.website.strip():
-        return JSONResponse(status_code=200, content={"ok": True, "message": "Thank you. Your enquiry has been sent."})
-    if data.started_at is not None and (now - float(data.started_at)) < 1.5:
-        return JSONResponse(status_code=400, content={"ok": False, "error": "Please take a moment before submitting."})
-    if data.interest not in ALLOWED_INTERESTS:
-        return JSONResponse(status_code=400, content={"ok": False, "error": "Please select a valid area of interest."})
-    b.append(now)
-    cleaned = {k: re.sub(r"[\r\n]+", " ", getattr(data, k) or "").strip() if k != "message" else (data.message or "").strip() for k in ("name","email","organisation","location","interest","message")}
-    ok, err = _mail_enquiry(cleaned)
+    data = req.model_dump() if hasattr(req, "model_dump") else (req.dict() if hasattr(req, "dict") else dict(req))
+    ok, msg = _send_resend_enquiry(data)
     if not ok:
-        return JSONResponse(status_code=503, content={"ok": False, "error": err})
-    return JSONResponse(status_code=200, content={"ok": True, "message": "Thank you. Your enquiry has been sent to Dr Jamie Gough and will only be used to respond to your message."})
+        raise HTTPException(status_code=503, detail=msg)
+    return {"ok": True, "message": msg}
+
 @app.get("/support", response_class=HTMLResponse)
 async def support_page():
     return (pathlib.Path(__file__).resolve().parent / "support.html").read_text(encoding="utf-8")
