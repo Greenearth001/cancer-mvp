@@ -145,6 +145,118 @@ def _extract_keywords(clean_diag: str) -> List[str]:
     return [t for t in tokens if t not in stop] or tokens
 
 
+# Relevance is a prerequisite, not a bonus for location or trial status.
+# These are search aliases, not a diagnostic or eligibility classification.
+_SKIN_SUBTYPES = {
+    "melanoma": r"(?<!non-)\bmelanomas?\b",
+    "basal cell carcinoma": r"\b(?:basal[ -]cell (?:carcinomas?|cancers?)|bcc)\b",
+    "cutaneous squamous cell carcinoma": r"\b(?:cutaneous squamous[ -]cell (?:carcinomas?|cancers?)|skin squamous[ -]cell (?:carcinomas?|cancers?)|cscc)\b",
+    "merkel cell carcinoma": r"\bmerkel[ -]cell (?:carcinomas?|cancers?)\b",
+}
+_DISEASE_PATTERNS = {
+    "skin cancer": r"\b(?:skin cancers?|skin malignanc(?:y|ies)|cutaneous (?:cancers?|malignanc(?:y|ies)|carcinomas?)|non[ -]?melanoma skin cancers?|keratinocyte (?:cancers?|carcinomas?))\b",
+    **_SKIN_SUBTYPES,
+    "breast cancer": r"\b(?:breast (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)|mammary carcinoma|triple[ -]negative breast|tnbc)\b",
+    "lung cancer": r"\b(?:lung (?:cancers?|carcinomas?|neoplasms?|tumou?rs?|adenocarcinoma)|pulmonary adenocarcinoma|nsclc|sclc|(?:non[ -])?small[ -]cell lung)\b",
+    "prostate cancer": r"\b(?:prostat(?:e|ic) (?:cancers?|carcinomas?|adenocarcinoma|neoplasms?|tumou?rs?))\b",
+    "colorectal cancer": r"\b(?:(?:colorectal|bowel|colon|rectal) (?:cancers?|carcinomas?|adenocarcinoma|neoplasms?|tumou?rs?)|colorectal adenocarcinoma)\b",
+    "pancreatic cancer": r"\b(?:pancrea(?:s|tic) (?:cancers?|carcinomas?|neoplasms?|tumou?rs?|(?:ductal )?adenocarcinoma)|pdac)\b",
+    "bladder cancer": r"\bbladder (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)\b",
+    "kidney cancer": r"\b(?:(?:kidney|renal) (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)|renal cell carcinoma|rcc)\b",
+    "ovarian cancer": r"\b(?:ovary|ovarian) (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)\b",
+    "cervical cancer": r"\b(?:cervical|cervix) (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)\b",
+    "endometrial cancer": r"\b(?:endometrial|uterine|uterus) (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)\b",
+    "liver cancer": r"\b(?:liver (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)|hepatocellular carcinoma|hcc)\b",
+    "stomach cancer": r"\b(?:gastric|stomach) (?:cancers?|carcinomas?|adenocarcinoma|neoplasms?|tumou?rs?)\b",
+    "oesophageal cancer": r"\b(?:oesophag(?:eal|us)|esophag(?:eal|us)) (?:cancers?|carcinomas?|adenocarcinoma|neoplasms?|tumou?rs?)\b",
+    "leukemia": r"\b(?:leuka?emias?|aml|cll|cml)\b",
+    "lymphoma": r"\b(?:lymphomas?|hodgkin(?:'s)? disease)\b",
+    "myeloma": r"\bmyelomas?\b",
+    "brain cancer": r"\bbrain (?:cancers?|tumou?rs?|neoplasms?)\b",
+    "glioblastoma": r"\bglioblastomas?\b",
+    "glioma": r"\bgliomas?\b",
+    "astrocytoma": r"\bastrocytomas?\b",
+    "thyroid cancer": r"\bthyroid (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)\b",
+    "head and neck cancer": r"\bhead and neck (?:cancers?|carcinomas?|squamous[ -]cell carcinoma|neoplasms?)\b",
+    "testicular cancer": r"\b(?:testicular|testis) (?:cancers?|carcinomas?|neoplasms?|tumou?rs?)\b",
+    "sarcoma": r"\bsarcomas?\b",
+}
+_GENERAL_QUERY_WORDS = {
+    "cancer", "cancers", "tumor", "tumors", "tumour", "tumours",
+    "research", "clinical", "trial", "trials", "study", "studies",
+    "latest", "new", "advanced", "early", "stage", "treatment", "treatments",
+    "therapy", "therapies", "options", "information", "about", "find",
+    "for", "and", "the", "with", "all", "best", "guidelines", "papers",
+    "patients", "patient", "does", "what", "how", "help", "search",
+    "immunotherapy", "chemotherapy", "radiotherapy", "surgery", "survival",
+    "diagnosis", "screening", "prevention", "targeted", "metastatic",
+    "carcinoma", "disease", "malignancy", "have", "can", "try",
+}
+
+
+def _disease_matches(query: str, title: str, condition_text: str = "") -> List[str]:
+    # Never use an abstract or eligibility exclusions as proof of a cancer type.
+    q = query.lower()
+    evidence = f"{title} {condition_text}".lower()
+    # Strip non-melanoma phrases before testing the melanoma alias.
+    def matches(key: str, value: str) -> bool:
+        if key == "melanoma":
+            value = re.sub(r"\bnon[ -]?melanoma\b", "", value)
+        return bool(re.search(_DISEASE_PATTERNS[key], value))
+
+    requested = [k for k in _DISEASE_PATTERNS if k != "skin cancer" and matches(k, q)]
+    # Explicit subtypes take priority over a broad skin cancer request.
+    if matches("skin cancer", q) and not any(k in _SKIN_SUBTYPES for k in requested):
+        requested.append("skin cancer")
+    # Common one-word searches, without treating every organ mention as cancer.
+    if not requested:
+        short = {
+            "skin": "skin cancer", "breast": "breast cancer", "lung": "lung cancer",
+            "prostate": "prostate cancer", "bowel": "colorectal cancer",
+            "colon": "colorectal cancer", "colorectal": "colorectal cancer",
+            "pancreatic": "pancreatic cancer", "kidney": "kidney cancer",
+            "ovarian": "ovarian cancer",
+        }
+        if q.strip() in short:
+            requested = [short[q.strip()]]
+    if requested:
+        nonmelanoma = bool(re.search(r"\bnon[ -]?melanoma\b", q))
+        result = []
+        for key in requested:
+            if key == "skin cancer":
+                if nonmelanoma and matches("melanoma", evidence) and not any(
+                    matches(k, evidence) for k in _SKIN_SUBTYPES if k != "melanoma"
+                ):
+                    continue
+                if matches(key, evidence) or any(matches(k, evidence) for k in _SKIN_SUBTYPES):
+                    # Melanoma arising in the eye or mucosa is not skin cancer.
+                    if not matches(key, evidence) and not any(
+                        matches(k, evidence) for k in _SKIN_SUBTYPES if k != "melanoma"
+                    ) and re.search(r"\b(?:uveal|ocular|conjunctival|mucosal|choroidal)\b", evidence):
+                        continue
+                    result.append(key)
+            elif key == "brain cancer" and any(matches(k, evidence) for k in ("brain cancer", "glioblastoma", "glioma", "astrocytoma")):
+                result.append(key)
+            elif matches(key, evidence):
+                result.append(key)
+        return result
+    # Unrecognised searches must match all meaningful keywords in the title
+    # or the registered condition, rather than just the word "cancer".
+    tokens = [t for t in re.findall(r"[a-z0-9]+", q)
+              if len(t) >= 2 and t not in _GENERAL_QUERY_WORDS]
+    if tokens:
+        return tokens if all(re.search(r"\b" + re.escape(t) + r"\b", evidence) for t in tokens) else []
+    # Permit explicitly general cancer searches and specific research topics
+    # only when the actual title or condition supports the query.
+    generic = bool(re.search(r"\b(?:cancers?|carcinomas?|malignanc(?:y|ies)|neoplasms?|tumou?rs?)\b", evidence))
+    generic = generic or any(matches(k, evidence) for k in _DISEASE_PATTERNS)
+    topics = [t for t in re.findall(r"[a-z]+", q) if t in {
+        "immunotherapy", "chemotherapy", "radiotherapy", "surgery", "survival",
+        "diagnosis", "screening", "prevention"
+    }]
+    return ["cancer"] if generic and all(re.search(r"\b" + t + r"\b", evidence) for t in topics) else []
+
+
 def _clean_year(raw_year: object) -> Optional[int]:
     if raw_year is None:
         return None
@@ -155,11 +267,11 @@ def _clean_year(raw_year: object) -> Optional[int]:
     return yr if 1980 <= yr <= CURRENT_YEAR else None
 
 
-def _is_relevant_and_valid_year(title: str, abstract: str, yr: Optional[int], kws: List[str]) -> bool:
+def _is_relevant_and_valid_year(title: str, abstract: str, yr: Optional[int], kws: List[str], diag: str = "") -> bool:
     if yr is None or yr > CURRENT_YEAR:
         return False
     hay = f"{title} {abstract}".lower()
-    return True if not kws else any(k in hay for k in kws)
+    return bool(_disease_matches(diag, title)) or (True if not kws else any(k in hay for k in kws))
 
 
 def _inclusion_only_text(elig_txt: str) -> str:
@@ -269,7 +381,6 @@ def _clean_summary_text(source_text: str, max_len: int = 320) -> Tuple[str, str]
     cleaned = re.sub(r"\s+", " ", (source_text or "")).strip()
     if not cleaned or len(cleaned) < 35:
         return "", ""
-    cleaned = ALARMING_RE.sub("specialized", cleaned)
     cleaned = re.sub(r"^(background|purpose|objective|objectives|introduction|summary)\s*:\s*", "", cleaned, flags=re.I)
     sentences = re.split(r"(?<=[.!?])\s+", cleaned)
     chosen: List[str] = []
@@ -368,6 +479,7 @@ class RawRecord:
     journal_name: str = ""
     last_updated: str = ""
     inclusion_text: str = ""
+    condition_text: str = ""
 
 
 @dataclass
@@ -460,6 +572,7 @@ def _parse_ctgov_study(st: dict) -> Optional[RawRecord]:
         stage_group=_infer_trial_stage(f"{title} {cond_text} {brief}"),
         last_updated=last_upd,
         inclusion_text=f"{cond_text} {_inclusion_only_text(elig_txt)}",
+        condition_text=cond_text,
     )
 
 
@@ -506,7 +619,7 @@ def _fetch_australian_guidelines(cond: str) -> List[RawRecord]:
             last_updated=str(g["year"]),
         )
         for g in TRUSTED_GUIDELINES
-        if any(k in low for k in g["keywords"])
+        if _disease_matches(low, g["title"])
     ]
 
 
@@ -530,7 +643,7 @@ def _fetch_europe_pmc(cond: str, limit: int) -> List[RawRecord]:
             title = html.unescape((it.get("title") or "").rstrip("."))
             abstract = re.sub(r"<[^>]+>", " ", html.unescape(it.get("abstractText") or "")).strip()
             yr = _clean_year(it.get("pubYear"))
-            if not title or not _is_relevant_and_valid_year(title, abstract, yr, kws):
+            if not title or not _is_relevant_and_valid_year(title, abstract, yr, kws, cond):
                 continue
             pmid, pmcid, doi = it.get("pmid", ""), it.get("pmcid", ""), it.get("doi", "")
             full_url = f"https://europepmc.org/article/PMC/{pmcid.replace('PMC', '')}" if pmcid else ""
@@ -608,7 +721,7 @@ def _fetch_pubmed(cond: str, limit: int) -> List[RawRecord]:
                 if "".join(ab.itertext()).strip()
             ]
             abstract = "\n\n".join(abs_p)
-            if not title or not _is_relevant_and_valid_year(title, abstract, yr, kws):
+            if not title or not _is_relevant_and_valid_year(title, abstract, yr, kws, cond):
                 continue
             pts = [
                 (p.text or "").strip()
@@ -661,7 +774,7 @@ def _fetch_openalex(cond: str, limit: int) -> List[RawRecord]:
             title = html.unescape(w.get("display_name") or "")
             yr = _clean_year(w.get("publication_year"))
             abstract = _decode_openalex_abstract(w.get("abstract_inverted_index"))
-            if not title or not _is_relevant_and_valid_year(title, abstract, yr, kws):
+            if not title or not _is_relevant_and_valid_year(title, abstract, yr, kws, cond):
                 continue
             oa_url = (w.get("open_access") or {}).get("oa_url") or ""
             doi_raw = w.get("doi") or ""
@@ -717,6 +830,9 @@ def score_and_group(records: List[RawRecord], diag: str) -> Dict[str, List[Score
     trials, guidelines, literature = [], [], []
     seen: Set[str] = set()
     for rec in records:
+        disease_matches = _disease_matches(clean_diag, rec.title, rec.condition_text if rec.category == "trial" else "")
+        if not disease_matches:
+            continue
         nt = re.sub(r"[^a-z0-9]", "", rec.title.lower())[:85]
         if not nt or nt in seen:
             continue
@@ -755,7 +871,7 @@ def score_and_group(records: List[RawRecord], diag: str) -> Dict[str, List[Score
                     year_or_status=rec.year_or_status,
                     score=isc,
                     research_score=isc,
-                    score_reason=_match_explanation(rec.title, rec.abstract, kws, tags),
+                    score_reason=" · ".join(["Matches: " + ", ".join(disease_matches)] + tags),
                     plain_english=short_s,
                     full_summary=full_s,
                     summary_label="Summary (from trial protocol)" if short_s else "",
@@ -824,7 +940,7 @@ def score_and_group(records: List[RawRecord], diag: str) -> Dict[str, List[Score
                 year_or_status=str(yr),
                 score=p_sc,
                 research_score=r_sc,
-                score_reason=_match_explanation(rec.title, rec.abstract, kws, tags),
+                score_reason=" · ".join(["Matches: " + ", ".join(disease_matches)] + tags),
                 plain_english=short_s,
                 full_summary=full_s,
                 summary_label="Summary (from abstract)" if short_s else "",
