@@ -170,19 +170,21 @@ HTML_PAGE = """<!DOCTYPE html>
       <span><strong>Need to talk to someone?</strong> Free, confidential Australian cancer support: <a href="https://www.cancer.org.au/support-and-services" target="_blank">Cancer Council 13 11 20</a></span>
       <a href="#" onclick="switchTab('learn');return false;">More support &amp; glossary →</a>
     </div>
-    <section style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:11px 13px;margin-bottom:10px">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
-        <strong style="font-size:11px;color:#0f4c81;text-transform:uppercase">Working Prototype — Currently in Development</strong>
-        <a href="/support" style="background:#0f4c81;color:#fff;text-decoration:none;border-radius:8px;padding:7px 13px;font-size:12.5px;font-weight:700">Help Fund the Next Stage</a>
-      </div>
-      <p style="margin:5px 0 0;font-size:12.5px">We're developing a free platform to make cancer research, clinical trials and treatment guidelines more accessible to everyone. This is our Minimum Viable Product (MVP). You can explore and use the prototype today while we continue to develop, test and refine its capabilities. We're currently seeking <strong>$25,000 in private funding</strong> to support the next stage of development.</p>
-      <a href="/support" class="btn-fund">Help fund the next stage</a>
-    </section>
+   
+<section style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:12px 13px;margin-bottom:10px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+    <strong style="font-size:16px;color:#0f4c81">Understand the world's cancer research</strong>
+    <a href="/support" style="color:#0f4c81;font-size:12px;font-weight:600">Become a sponsor</a>
+  </div>
+  <p style="margin:6px 0 0;font-size:13px">Search worldwide cancer research, clinical trials and treatment guidelines. Free for everyone.</p>
+  <p style="margin:5px 0 0;font-size:11px;color:#64748b">Working prototype — currently in development.</p>
+</section>
+
     <div class="guardrail-banner">
       <strong>Retrieval-only summaries:</strong> Summaries come strictly from retrieved trials, guidelines, and papers—this tool does not answer medical questions from general AI knowledge or provide personal medical advice. Always discuss options with a qualified clinician.
     </div>
     <form class="search-box" onsubmit="runSearch(event)">
-      <input id="queryInput" type="text" value="melanoma on my arm" />
+     <input id="queryInput" type="text" placeholder="Enter a cancer type or research topic..." />
       <button type="submit" class="primary">Search</button>
     </form>
     <div class="meta-bar" id="metaBar"></div>
